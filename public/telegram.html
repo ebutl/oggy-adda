@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#092339">
+<title>Telegram control · OGGY ADDA</title><link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/telegram.css">
+<script type="module" src="/telegram.js"></script>
+</head>
+<body class="tg-page">
+<main class="tg-shell">
+<header class="tg-nav"><a href="/" class="brand"><img src="/mark.svg" width="39" alt="">OGGY<span>ADDA</span></a><a id="return" class="back-link" href="/">← Studio</a></header>
+<section class="tg-hero">
+<div class="tg-icon"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.5 3.3 2.7 10.5c-1.3.5-1.3 1.2-.2 1.6l4.8 1.5 11.2-7c.5-.3.9-.1.5.3l-9.1 8.2-.3 4.9c.5 0 .8-.2 1.1-.5l2.3-2.2 4.8 3.5c.9.5 1.6.2 1.8-.9l3.2-15c.3-1.3-.5-1.9-1.3-1.6z"/></svg></div>
+<span class="eyebrow">REMOTE STUDIO · V3.2</span><h1>Control your studio<br>from Telegram.</h1>
+<p>Manage your media, saved streams and performance in one private bot chat. Connect a dedicated BotFather bot in seconds.</p>
+<div id="role" class="tag">Checking session…</div>
+</section>
+<section id="guest" class="tg-card" hidden><h2>Sign in first</h2><p>Your bot belongs to your OGGY ADDA account.</p><div class="tg-actions"><a class="primary" href="/admin">Admin sign-in</a><a class="secondary" href="/">Member sign-in</a></div></section>
+<section id="dashboard" hidden>
+<div class="tg-grid">
+<section class="tg-card"><div class="card-heading"><div><span class="eyebrow">CONNECTION</span><h2>Connect your bot</h2></div><span id="status" class="tg-status">Not connected</span></div>
+<p id="status-detail" class="muted">Your bot token is encrypted and never returned to the browser or Telegram chat.</p>
+<div id="warning" class="tg-warning" hidden></div>
+<form id="connect" autocomplete="off">
+<label for="token">BotFather token</label><input id="token" type="password" autocomplete="off" placeholder="Paste your dedicated bot token" required maxlength="125">
+<label for="tgid">Your Telegram numeric user ID</label><input id="tgid" type="text" inputmode="numeric" placeholder="e.g. 123456789" pattern="[1-9][0-9]{0,15}" maxlength="16" required>
+<small>Use your own private Telegram ID, not a group or channel ID. Do not use a bot already connected to another service.</small>
+<button id="connect-button" type="submit" class="primary wide">🔗 Connect and generate pairing link</button>
+</form>
+<div id="pair" class="tg-pair" hidden><strong>One last step</strong><p>Open the link below in Telegram and press Start from the same ID. This link expires after 10 minutes.</p><a id="pair-link" class="primary wide" href="#" target="_blank" rel="noopener noreferrer">Open Telegram bot ↗</a><button class="secondary wide" id="refresh" type="button">Check pairing status</button></div>
+<div id="connected" class="tg-actions" hidden><a id="open-bot" class="primary" target="_blank" rel="noopener noreferrer" href="#">Open bot ↗</a><button class="secondary" id="disconnect">Disconnect</button></div>
+<p id="notice" role="status" class="tg-notice"></p>
+</section>
+<section class="tg-card"><span class="eyebrow">PREVIEW</span><h2>Inside your Telegram bot</h2>
+<div class="tg-preview"><div class="preview-header"><span class="circle">OA</span><div><b>OGGY ADDA</b><small>Private control panel</small></div></div>
+<div class="preview-bubble"><strong>✨ OGGY ADDA</strong><br>━━━━━━━━━━━━<br>📺 Manage saved streams<br>🎞 Browse your videos<br>📊 View studio performance<br><small>Choose a section</small></div>
+<div class="preview-buttons"><span>📺 Streams</span><span>🎞 Videos</span><span>📋 Playlists</span><span>📊 Analytics</span><span id="admin-preview" hidden>👥 Users</span><span id="bot-preview" hidden>🤖 Bots</span><span class="full">🔄 Refresh</span></div></div>
+<p>Start/stop a previously saved broadcast, rename or delete videos and manage lists, and view linked YouTube metrics. Changes require confirmation. New stream keys and access-key creation stay in the web studio.</p></section>
+</div>
+<section id="bot-list" class="tg-card" hidden><h2>Connected member bots</h2><p>Administrators can see connection status without accessing anyone's token.</p><div id="bots"></div></section>
+</section>
+<footer>Private chats only · Owner-ID pairing · Encrypted credentials · No token in source code</footer>
+</main>
+</body></html>
