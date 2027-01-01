@@ -574,3 +574,32 @@ test('production boot blocks an unprotected initial PIN before opening a port',t
   assert.equal(readdirSync(dir).length,0);
 });
 
+
+test('admin can remove built-in samples and member uploads remain saved after restart', {timeout:30000}, async t=>{
+  const {login,call,restart,data,range,until,session}=await fixture(t);
+  await login();
+  const adminCookie=session();
+  const member=await call('/api/admin/users','POST',{email:'uploader@example.test'},201);
+  const report=await call('/api/admin/report');
+  assert.equal(report.videos.filter(v=>v.sample===1).length,3);
+  await call('/api/admin/videos/aurora','DELETE');
+  await call('/api/login','POST',{email:member.email,key:member.key},200,{cookie:''});
+  assert.ok(!(await call('/api/state')).videos.some(v=>v.id==='aurora'));
+  await call('/api/videos/drift','DELETE',undefined,404);
+  const bytes=sample(data);
+  const {id}=await call('/api/uploads','POST',{name:'Saved.mp4',height:-1,size:bytes.length},201);
+  await call('/api/uploads/'+id,'PUT',bytes,200,{'x-offset':'0'});
+  // Restart even before waiting for preparation to complete.
+  await restart();
+  assert.ok(!(await call('/api/admin/report')).videos.some(v=>v.id==='aurora'));
+  await call('/api/login','POST',{email:member.email,key:member.key},200,{cookie:''});
+  const saved=await until(s=>s.videos.find(v=>v.id===id)?.status==='ready');
+  assert.equal(saved.videos.find(v=>v.id===id).received,bytes.length);
+  assert.deepEqual(readFileSync(join(data,id+'.mp4')),bytes);
+  await restart();
+  const after=await call('/api/admin/report');
+  assert.equal(after.videos.find(v=>v.id===id).status,'ready');
+  assert.equal(after.videos.find(v=>v.id===id).owner,member.owner);
+  await call('/api/admin/videos/'+id,'DELETE');
+  assert.ok(!existsSync(join(data,id+'.mp4')));
+});
