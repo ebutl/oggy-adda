@@ -1,11 +1,11 @@
 import {icon as i} from './icons.js';
-import {audience,preparing,$,esc,fmtSize,duration,date,local,zone,button as btn,small,badge,busy,active,empty} from './views.js';
+import {audience,preparing,monitorMarkup,$,esc,fmtSize,duration,date,local,zone,button as btn,small,badge,busy,active,empty} from './views.js';
 
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=i(el.dataset.icon));
 const titles={overview:'Overview',users:'Users & keys',streams:'Streams',media:'Videos',activity:'Activity'};
 const modal=$('#modal');
 let data=null, page='overview', filter='all', memberFilter='', query='', windowDays=7;
-let epoch=0,loading=false,pending=false,timeout,dialogAction=null;
+let epoch=0,loading=false,pending=false,timeout,dialogAction=null,monitorBusy=false;
 const human=s=>s<60?Math.round(s)+'s':s<3600?Math.floor(s/60)+'m '+Math.floor(s%60)+'s':Math.floor(s/3600)+'h '+Math.floor(s/60%60)+'m';
 const bytes=n=>n>1024**4?(n/1024**4).toFixed(2)+' TB':fmtSize(n);
 const getMember=id=>data.members.find(m=>m.id===id);
@@ -269,10 +269,12 @@ function details(id){
       ${row('Source',s.width+' × '+s.height)}${row('Retry count',s.attempts)}
     </div>
     ${preparing(s)}${audience(s)}
+    <div class="admin-live-monitor" data-monitor-id="${s.id}">${monitorMarkup(null)}</div>
     ${s.playlist.items.length>1?`<p class="dialog-copy">${s.playlist.items.length} videos · ${duration(s.playlist.duration,true)} per round · Round ${s.playlist.round}</p>
       <div class="mix-scroll">${s.playlist.items.map((v,n)=>`<button type="button" class="mix-item ${n===s.playlist.index?'playing-item':''}" data-act="source" data-id="${v.id}"><span class="seq">${n+1}</span><span class="clipcopy"><b>${esc(v.name)}</b><small>${duration(v.duration)}</small></span>${i('play')}</button>`).join('')}</div>`:''}
     <div class="stack">${btn('source','Preview source','play','secondary',s.playlist.items[s.playlist.index].id)}
     ${active(s)?btn('halt',s.status==='scheduled'?'Cancel schedule':'Stop stream','stop','danger',s.id):btn('dropslot','Delete saved slot','trash','secondary red',s.id)}</div>`);
+  void refreshMonitor();
 }
 function issue(action,id){
   const m=id?getMember(id):null;
@@ -382,23 +384,36 @@ document.addEventListener('click',async e=>{
     }
   }catch(e){error(e);}
 });
-setInterval(()=>{if(!document.hidden)refresh();},4000);
+setInterval(()=>{if(!document.hidden){refresh();void refreshMonitor();}},4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && data)refresh();});
 refresh(true);
 
 
 function configureYoutube(){
-  dialog('YouTube statistics',`<p class="dialog-copy">For public video statistics, enable YouTube Data API v3 in your Google Cloud project. Create an API key restricted to that API. Streaming works without it.</p>
+  dialog('YouTube statistics',`<p class="dialog-copy">1. Open Google Cloud Console and select or create a project. 2. Enable YouTube Data API v3. 3. Credentials → Create credentials → API key. Restrict the key to YouTube Data API v3. 4. Save it below. Do not share the key. Streaming works without it.</p>
     <p class="dialog-copy"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Enable API ↗</a> · <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud credentials ↗</a></p>
     ${data.youtubeManaged?'<p class="dialog-copy">Your key is managed in Render as YOUTUBE_API_KEY.</p>':`<form id="yt-config">
       <label for="yt-api-key">${data.youtubeEnabled?'Replace API key':'YouTube Data API key'}</label>
       <input id="yt-api-key" type="password" required minlength="25" autocomplete="off" placeholder="Google Cloud API key">
       <div class="dialog-actions">${data.youtubeEnabled?btn('remove-youtube','Disconnect','','secondary red'):btn('close','Cancel')}<button type="submit" class="primary">Save API key</button></div>
     </form>`}
-    <p class="dialog-copy">Add a public watch link in Stream setup. Public counts appear in Stream details. Private analytics and watch time remain in YouTube Studio.</p>`);
+    <p class="dialog-copy">5. Start your broadcast on your eligible channel. Copy its public watch/live URL (not the stream key) and add it to the matching slot in Stream setup. Public counts and chat appear in Live Control Room when available. Chat is read-only, recent, quota-limited and only polls while a monitor is open. Private/restricted chat and actual earnings require channel authorization; see YouTube Studio → Analytics → Revenue. The API key alone cannot read those figures.</p>`);
   if($('#yt-config'))$('#yt-config').onsubmit=e=>{
     e.preventDefault();
     update('youtube',{key:$('#yt-api-key').value.trim()},'API key saved. Add the watch link in your slot.').catch(error);
   };
 }
 
+
+async function refreshMonitor(){
+  const el=modal.querySelector('[data-monitor-id]');
+  if(!data||!modal.open||!el||monitorBusy||document.hidden)return;
+  monitorBusy=true;const id=el.dataset.monitorId;
+  try{
+    const result=await api('slots/'+id+'/monitor');
+    if(!modal.open||!el.isConnected)return;
+    const scroll=[...el.querySelectorAll('.monitor-scroll')].map(e=>e.scrollTop);
+    const markup=monitorMarkup(result);if(el.dataset.last!==markup){el.innerHTML=markup;el.dataset.last=markup;el.querySelectorAll('.monitor-scroll').forEach((e,i)=>e.scrollTop=scroll[i]||0);}
+  }catch(e){if(el.isConnected)el.textContent='Monitor reconnecting.';}
+  finally{monitorBusy=false;}
+}

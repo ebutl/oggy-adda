@@ -71,10 +71,11 @@ export function editor(s,v) {
     <details class="yt-link" ${s?.yt?'open':''}><summary>${i('pulse')} YouTube stats <span>Optional</span></summary>
       <label for="watch">YouTube watch link</label>
       <input id="watch" autocomplete="off" value="${s?.yt?'https://youtu.be/'+esc(s.yt):''}" placeholder="https://youtu.be/…">
-      <small>Use the public video link for views and live viewers.</small>
+      <small>Paste the public watch/live link of this broadcast, not the stream key. Shows views, likes and public chat when the admin has enabled the API.</small>
     </details>
     <label class="looprow">${i('loop')} <span id="loop-label">Repeat same video</span><input type="checkbox" role="switch" id="loop" ${!s||s.loop?'checked':''}></label>
     <div class="transfer"><span>Estimated transfer</span><b id="hourly"></b></div>
+    <div class="sub-actions">${button('metadata','Title & hashtags','edit','text-action')}</div>
     <div class="editor-actions">
       <div class="action-row"><button class="primary" type="submit" ${v?'':'disabled'}>${i('radio')} Start stream</button>
       ${button('schedule','Schedule','calendar')}</div>
@@ -155,3 +156,35 @@ export function audience(s){
     <small>${esc(a.status)} · ${date(a.at)} · YouTube</small>`}</div>`;
 }
 
+
+export function monitorMarkup(result){
+  if(!result)return '<div class="monitor-empty">Loading live monitor…</div>';
+  const {slot:s,chat={},logs=[]}=result;
+  const messages=chat.messages||[], current=s.playlist?.items[s.playlist.index];
+  const labels={link:'Add this broadcast’s public YouTube watch link above.',disabled:'Admin must enable YouTube Data API v3 (Admin → Overview → YouTube statistics).',
+    inactive:'Chat monitoring runs while the slot is active.',pending:'Waiting for YouTube. Public statistics may take a minute.',
+    upcoming:'YouTube broadcast is not live yet.',video:'This link is not currently a live broadcast.',ended:'Live chat has ended.',
+    unavailable:'No public live chat was returned. Check the link, visibility and chat settings.',restricted:'This chat requires channel authorization or API access.',
+    error:'YouTube chat unavailable. Retrying after a delay.',quota:'Chat polling paused to protect API quota. Streaming is unaffected.',
+    live:'Public chat · refreshes at YouTube’s permitted interval'};
+  const time=t=>t?new Date(t).toLocaleTimeString([], {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+  const kind=m=>m.amount?'PAID':m.gift?'GIFT':m.memberships?'MEMBERSHIP':m.type==='textMessageEvent'?'CHAT':'EVENT';
+  const paid=m=>m.amount?esc(m.amount.display||m.amount.currency+' '+(Number(m.amount.micros)/1e6).toFixed(2)):m.gift?
+    esc(m.gift.name||'Gift')+' · '+esc(String(m.gift.jewels??'—'))+' Jewels'+(m.gift.combo>1?' × '+m.gift.combo:''):
+    m.memberships?m.memberships+' gifted memberships':'';
+  const paidEvents=messages.filter(m=>m.amount||m.gift||m.memberships);
+  const rows=messages.length?messages.slice().reverse().map(m=>`<div class="monitor-line ${kind(m)!=='CHAT'?'monitor-highlight':''}"><span>${time(m.at)} · ${kind(m)}</span><b>${esc(m.author)}${paid(m)?' · '+paid(m):''}</b><p>${esc(m.message)}</p></div>`).join(''):'<div class="monitor-empty">No public chat messages received yet.</div>';
+  const stopped=['ended','error'].includes(s.status);
+  const ytEnd=stopped?(s.audience?.status==='ended'
+    ?'<div class="warning info">Encoder stopped · YouTube reports broadcast ended.</div>'
+    :'<div class="warning">Encoder stopped. '+(s.audience?.status==='live'?'YouTube still reports LIVE.':'YouTube event end is not yet confirmed.')+' Open <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube Studio → End stream ↗</a>. Enable Auto-stop in Stream settings next time.</div>'):'';
+  return `<div class="monitor-wrap"><div class="panel-heading"><h2>Live Control Room</h2><span class="badge ${esc(s.status)}">${esc(statusNames[s.status]||s.status)}</span></div>
+    ${ytEnd}
+    <div class="monitor-stats"><div><small>Source</small><b>${esc(current?.name||'—')}</b></div><div><small>Playback</small><b>${s.loop?'Repeat · Until stopped':'Play once'}</b></div>
+    <div><small>Encoder output</small><b>${duration(s.progress?.sent||0,true)}</b></div><div><small>Data sent</small><b>${fmtSize(s.progress?.bytes||0)}</b></div></div>
+    ${audience(s)}
+    <div class="monitor-columns"><section><h3>Stream logs <span>SERVER</span></h3><div class="monitor-scroll">${logs.length?logs.map(x=>`<div class="monitor-line"><span>${time(x.at)} · ${esc(x.type)}</span><b>${esc(x.message)}</b></div>`).join(''):'<div class="monitor-empty">No stream events recorded yet.</div>'}</div></section>
+    <section><h3>Live chat <span>YOUTUBE</span></h3><small>${esc(labels[chat.status]||'Waiting for public data.')} ${chat.at?' · '+time(chat.at):''}</small><div class="monitor-scroll">${rows}</div></section></div>
+    <div class="monitor-support"><h3>Paid support <span>RECENT EVENTS</span></h3>${paidEvents.length?paidEvents.slice(-10).reverse().map(m=>`<div class="monitor-line monitor-highlight"><span>${time(m.at)}</span><b>${esc(m.author)} · ${paid(m)}</b></div>`).join(''):'<small>No paid support seen in the recent chat window.</small>'}
+    <p><b>Estimated earnings:</b> Not available from a public link. Amounts shown are viewer payments or gift units, not creator payouts. <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube Studio → Analytics → Revenue ↗</a> for authorized earnings.</p></div></div>`;
+}

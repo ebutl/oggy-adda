@@ -537,3 +537,13 @@ dialog:has(#builder){width:min(880px,calc(100vw - 30px))}
  .queue-top b{font-size:13px}
 }
 
+
+/* Live Control Room */
+#live-monitor{margin-top:18px;padding:18px} .admin-live-monitor{margin:18px 0}
+.monitor-wrap{display:grid;gap:14px;text-align:left;min-width:0}
+.monitor-wrap h2{font-size:18px}.monitor-wrap h3{font-size:14px;margin:0 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}.monitor-wrap h3 span{font-size:10px;letter-spacing:.08em;opacity:.65}
+.monitor-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.monitor-stats div{padding:12px;border:1px solid #64748b44;border-radius:12px;display:grid;gap:5px;min-width:0}.monitor-stats small{font-size:11px;opacity:.8}.monitor-stats b{font-size:13px;overflow-wrap:anywhere}
+.monitor-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.monitor-columns section,.monitor-support{padding:14px;border:1px solid #64748b44;border-radius:14px;min-width:0}
+.monitor-scroll{max-height:260px;overflow-y:auto;overscroll-behavior:contain;display:grid;gap:7px;margin-top:7px}.monitor-line{border-radius:9px;background:#64748b12;padding:9px;display:grid;gap:4px;overflow-wrap:anywhere}.monitor-line span{font-size:10px;opacity:.75;letter-spacing:.03em;text-transform:uppercase}.monitor-line b{font-size:12px}.monitor-line p{font-size:13px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.monitor-highlight{border-left:3px solid #c29a42;background:#c29a4217}.monitor-empty{padding:14px;font-size:13px;opacity:.75}.monitor-support p{margin:12px 0 0;font-size:12px;line-height:1.5}.monitor-support a,.import-actions a{color:inherit;text-decoration:underline}
+.import-actions{display:grid;gap:10px;margin:12px 0}.import-actions a{font-size:12px}.admin-live-monitor .monitor-columns{grid-template-columns:1fr}.admin-live-monitor .monitor-stats{grid-template-columns:repeat(2,1fr)}
+@media(max-width:700px){#live-monitor{padding:12px}.monitor-columns{grid-template-columns:1fr}.monitor-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.monitor-scroll{max-height:210px}}

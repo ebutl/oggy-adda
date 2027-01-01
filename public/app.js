@@ -1,6 +1,6 @@
 import {editList,bar,total} from './playlist.js';
 import {icon as i} from './icons.js';
-import {$,esc,fmtSize,duration,date,local,zone,active,busy,button,small,yt,videoCards,player,editor,activeSettings,slotsMarkup,eventsMarkup,guide} from './views.js';
+import {$,esc,fmtSize,duration,date,local,zone,active,busy,button,small,yt,videoCards,player,editor,activeSettings,slotsMarkup,eventsMarkup,guide,monitorMarkup} from './views.js';
 
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=i(el.dataset.icon));
 const pages={dashboard:'Dashboard',slots:'Live slots',videos:'Video library',activity:'Activity'};
@@ -8,6 +8,7 @@ const modal=$('#modal');
 let state=null,page='dashboard',picked='',slotId='',editing=false,playerId=null,formKey=null;
 let alertTimer,epoch=0,polling=false,submitting=false,offset=0,uploading=null,confirmAction=null;
 let selection=[],previewIndex=0,batch=null;
+let monitoredId='',monitorBusy=false,importing=false;
 const idsOf=s=>s?.playlist.items.map(v=>v.id)||[];
 function selectOrder(ids,index=0){
   selection=[...ids];previewIndex=Math.min(Math.max(0,index),Math.max(0,ids.length-1));
@@ -44,10 +45,10 @@ function signedOut(){
   if(uploading)uploading.cancelled=true;
   if(batch)batch.cancelled=true;
   batch=null;selectOrder([]);
-  state=null;slotId='';picked='';editing=false;formKey=null;playerId=null;
+  state=null;slotId='';picked='';editing=false;formKey=null;playerId=null;monitoredId='';
   if (modal.open) modal.close();
   $('#screen')?.pause();
-  ['#settings','#preview','#slot-list','#allvideos','#recent','#events','#uploads','#storage','#notice','#slot-info','#batch','#queue'].forEach(id=>{const el=$(id);el.replaceChildren();delete el.dataset.last;});
+  ['#settings','#preview','#slot-list','#allvideos','#recent','#events','#uploads','#storage','#notice','#slot-info','#batch','#queue','#live-monitor'].forEach(id=>{const el=$(id);el.replaceChildren();delete el.dataset.last;});
   $('#person').textContent='';$('#person').title='';$('#role').textContent='';$('.account .avatar').textContent='';
   $('#boot').hidden=true;$('#studio').hidden=true;$('#login').hidden=false;
   $('#email').value='';$('#search').value='';$('#password').value='';$('#password').type='password';
@@ -202,7 +203,22 @@ function render(){
   }else if(page==='videos')renderLibrary();
   else if(page==='slots')renderSlots();
   else if(page==='activity')set('#events',eventsMarkup(state.activity));
+  const monitor=$('#live-monitor');
+  const id=page==='dashboard'&&slotId&&slot(slotId)?slotId:'';
+  if(monitor){monitor.hidden=!id;if(id!==monitoredId){monitoredId=id;delete monitor.dataset.last;monitor.innerHTML=id?monitorMarkup(null):'';if(id)void refreshMonitor();}}
   timers();
+}
+async function refreshMonitor(){
+  if(!state||!monitoredId||monitorBusy||document.hidden)return;
+  const id=monitoredId,stamp=epoch;monitorBusy=true;
+  try{
+    const payload=await request('/api/slots/'+id+'/monitor');
+    if(stamp!==epoch||id!==monitoredId||!state)return;
+    const target=$('#live-monitor');const scroll=[...target.querySelectorAll('.monitor-scroll')].map(e=>e.scrollTop);
+    const markup=monitorMarkup(payload);
+    if(target.dataset.last!==markup){target.innerHTML=markup;target.dataset.last=markup;target.querySelectorAll('.monitor-scroll').forEach((e,i)=>e.scrollTop=scroll[i]||0);}
+  }catch(e){if(id===monitoredId&&state)$('#live-monitor').textContent='Monitor reconnecting. Stream runs independently.';}
+  finally{monitorBusy=false;}
 }
 function renderLibrary(){
   const search=$('#search').value.trim().toLowerCase();
@@ -291,7 +307,7 @@ function prepare(mode){
     <input type="datetime-local" id="ends" value="${finish?local(finish):''}">
     <small>Times in ${esc(zone)}.</small>
     <div class="hint">${i('clock')}<div id="estimate"></div></div>
-    <p class="dialog-copy">Check privacy in YouTube Studio first. ${future?'Match this schedule on YouTube and enable auto-start for unattended streaming.':'Confirm Go live in YouTube Studio if prompted.'}</p>
+    <p class="dialog-copy">Check privacy in YouTube Studio first. ${future?'Match this schedule on YouTube and enable auto-start for unattended streaming.':'Confirm Go live in YouTube Studio if prompted. Enable Auto-stop in Stream settings so the YouTube event ends after the encoder stops.'}</p>
     <div class="dialog-actions">${button('close','Cancel')}<button class="primary" type="submit">${i(future?'calendar':'radio')} ${future?'Schedule':'Start stream'}</button></div></form>`);
   const estimate=()=>{
     const start=future?new Date($('#starts').value).getTime():Date.now()+offset;
@@ -348,11 +364,12 @@ function rename(id){
   $('#rename').onsubmit=e=>{e.preventDefault();mutate('/api/videos/'+id,'PATCH',{name:$('#newname').value},'Name saved').catch(showError);};
 }
 function uploader(){
-  if(uploading||batch?.sending)throw Error('Wait for this batch to finish or pause it.');
+  if(uploading||batch?.sending||importing)throw Error('Wait for this upload to finish.');
   dialog('Upload videos',`<form id="uploader">
     <label id="drop" for="file"><span class="softicon">${i('upload')}</span><b id="filename">Choose videos or drop them here</b><small>MP4, MOV, M4V, WebM, MKV · ${fmtSize(state.storage.max)} available for a new file</small>
       <input type="file" multiple id="file" accept=".mp4,.m4v,.mov,.webm,.mkv,video/mp4,video/webm,video/quicktime"></label>
     <div id="picked-files" class="picked-files"></div>
+    <div class="import-actions">${button('import','Import my video link','external','secondary wide')}<a class="text-action" href="https://support.google.com/youtube/answer/56100" target="_blank" rel="noopener noreferrer">Download your own video from YouTube Studio ↗</a></div>
     <label for="quality">Stream quality</label>
     <select id="quality"><option value="-1" selected>Auto · Original or 720p</option><option value="0">Original MP4 · H.264 + AAC</option><option value="720">720p HD · 30 fps</option><option value="1080">1080p Full HD · 30 fps</option></select>
     <p class="dialog-copy">Auto keeps compatible H.264 / AAC MP4 files at full quality. Other files convert to 720p. Keep this page open until the upload is saved, then wait for Ready. To resume an interrupted upload, select the same file and quality.</p>
@@ -423,7 +440,7 @@ async function upload(file,height){
     }
   }finally{uploading=null;await refresh();}
 }
-window.addEventListener('beforeunload',e=>{if(uploading||batch?.sending){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(uploading||batch?.sending||importing){e.preventDefault();e.returnValue='';}});
 document.addEventListener('click',async e=>{
   const eye=e.target.closest('[data-eye]');
   if(eye){
@@ -452,6 +469,8 @@ document.addEventListener('click',async e=>{
       case 'refresh':await refresh();break;
       case 'reset':openSlot();break;
       case 'upload':uploader();break;
+      case 'import':importVideo();break;
+      case 'metadata':metadata();break;
       case 'choose':choose(id);break;
       case 'options':options(id);break;
       case 'rename':rename(id);break;
@@ -489,8 +508,8 @@ document.addEventListener('click',async e=>{
       }
       case 'stop':{
         const planned=slot(id)?.status==='scheduled';
-        confirm(planned?'Cancel schedule?':'Stop stream?',planned?'This slot will stay saved without an automatic start.':'This stops the video feed now. Check YouTube Studio to confirm the broadcast has ended.',
-          ()=>mutate('/api/slots/'+id+'/stop','POST',null,planned?'Schedule cancelled':'Stopping encoder…',()=>{if(slotId===id)formKey=null;}),
+        confirm(planned?'Cancel schedule?':'Stop stream?',planned?'This slot will stay saved without an automatic start.':'This stops the video feed. YouTube may still show LIVE until Auto-stop ends the event, or you click End stream in YouTube Studio.',
+          ()=>mutate('/api/slots/'+id+'/stop','POST',null,planned?'Schedule cancelled':'Stopping encoder… Confirm End stream on YouTube.',()=>{if(slotId===id)formKey=null;}),
           planned?'Cancel schedule':'Stop stream',true);
         break;
       }
@@ -503,6 +522,7 @@ document.addEventListener('click',async e=>{
 modal.addEventListener('close',()=>{if(!modal.open){confirmAction=null;modal.replaceChildren();}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && state)refresh();});
 setInterval(timers,1000);
+setInterval(()=>{if(!document.hidden)void refreshMonitor();},4000);
 setInterval(()=>{if(!document.hidden && !submitting)refresh();},3000);
 refresh(true);
 
@@ -611,3 +631,80 @@ function paintBatch(){
   ${g.sending?button('cancelbatch','Pause','pause','subtle'):`${done&&ok.length?button('batch-play',complete?'Use playlist':'Use ready videos','list','primary'):''}${small('dismissbatch','Dismiss','close')}`}</div>`);
 }
 
+
+function importVideo(){
+  if(importing||uploading||batch?.sending)throw Error('Wait for the current upload.');
+  dialog('Import your own video',`<form id="import-form">
+    <label for="import-url">Direct HTTPS file link</label><input id="import-url" type="url" required placeholder="https://your-host.example/my-video.mp4">
+    <label for="import-name">Video name</label><input id="import-name" maxlength="90" required placeholder="My video">
+    <p class="dialog-copy">Use a direct downloadable video you own or have permission to broadcast (MP4, MOV or WebM, up to 100 MiB for link import). The host must allow browser downloads (CORS). Larger files: download and upload normally. YouTube watch links are not file links.</p>
+    <p><a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube Studio → Content → Download your own video ↗</a></p>
+    <label class="looprow"><span>I own or have permission to use this video and its audio.</span><input id="rights" type="checkbox" required></label>
+    <div id="import-progress" role="status"></div>
+    <div class="dialog-actions">${button('close','Cancel')}<button type="submit" class="primary">Import video</button></div></form>`);
+  $('#import-form').onsubmit=async e=>{
+    e.preventDefault();if(importing)return;
+    const form=e.currentTarget,submit=form.querySelector('button[type=submit]'),epochAt=epoch;
+    const limit=Math.min(100*1024**2,state.storage.max);
+    let url,ext;
+    try{
+      url=new URL($('#import-url').value.trim());
+      ext=url.pathname.match(/\.(mp4|mov|m4v|webm|mkv)$/i)?.[1].toLowerCase();
+      if(url.protocol!=='https:'||url.username||url.password||!ext||!url.hostname.includes('.')||/^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|0\.)/i.test(url.hostname)||/^(?:www\.|m\.)?(youtube\.com|youtu\.be)$/i.test(url.hostname))
+        throw Error('Enter a public HTTPS direct video file link, not a YouTube watch link.');
+      if(!$('#rights').checked)throw Error('Confirm you have permission to use this video.');
+      if(limit<=0)throw Error('No storage available.');
+      const name=$('#import-name').value.trim();
+      importing=true;submit.disabled=true;
+      const message=$('#import-progress');
+      message.textContent='Reading the authorized video…';
+      const response=await fetch(url.href,{mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(120000)});
+      if(!response.ok||!response.body)throw Error('The host did not provide a downloadable file. Use the normal upload.');
+      const size=Number(response.headers.get('content-length'));
+      if(size>limit)throw Error('This file exceeds the link-import limit. Download and upload it normally.');
+      const reader=response.body.getReader(),parts=[];let total=0;
+      try{
+        while(true){
+          const {done,value}=await reader.read();if(done)break;
+          if(!state||epochAt!==epoch||!form.isConnected||!modal.open){await reader.cancel();return;}
+          total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('Link import limited to '+fmtSize(limit)+'. Upload from your device instead.');}
+          parts.push(value);message.textContent='Downloaded '+fmtSize(total);
+        }
+      }finally{reader.releaseLock();}
+      if(!total)throw Error('Empty video file.');
+      const file=new File(parts,name+'.'+ext,{type:'video/'+(ext==='webm'?'webm':'mp4')});
+      if(!state||epochAt!==epoch)return;
+      modal.close();await uploadBatch([file],-1);
+    }catch(error){if(form.isConnected&&modal.open)showError(Error(error instanceof TypeError?'Host blocked direct browser download (CORS). Use the normal upload.':error.message));else if(state)showError(error);}
+    finally{importing=false;submit.disabled=false;}
+  };
+}
+function metadata(){
+  const source=($('#slotname')?.value||clip(picked)?.name||'My stream').trim();
+  const categories={
+    gaming:['Gaming replay · Live stream',['Gaming','Gameplay','GamingLive']],
+    education:['Study session · Live stream',['Education','StudySession','Learning']],
+    tech:['Tech showcase · Live stream',['Technology','Tech','TechLive']],
+    entertainment:['Entertainment replay · Live stream',['Entertainment','LiveStream']],
+    art:['Creative showcase · Live stream',['Art','Creative','LiveArt']],
+    fitness:['Fitness session replay · Live stream',['Fitness','Workout','LiveStream']],
+    music:['Authorized music showcase · Live stream',['Music','MusicLive']],
+    other:['Live stream',['LiveStream','YouTubeLive']]
+  };
+  dialog('Stream title & hashtags',`<p class="dialog-copy">Choose the real category of your video. Titles and hashtags update automatically. For prerecorded clips, keep the replay label accurate.</p>
+    <label for="stream-category">Video category</label><select id="stream-category"><option value="gaming">Gaming</option><option value="education">Education</option><option value="tech">Tech</option><option value="entertainment">Entertainment</option><option value="art">Art / Creative</option><option value="fitness">Fitness</option><option value="music">Owned / licensed music</option><option value="other" selected>Other</option></select>
+    <label for="suggest-title">Title</label><input id="suggest-title" maxlength="100">
+    <label for="suggest-tags">Hashtags</label><textarea id="suggest-tags" rows="3"></textarea>
+    <button id="copy-meta" type="button" class="primary wide">Copy title and hashtags</button>
+    <button id="apply-meta" type="button" class="secondary wide">Use title in OGGY slot</button>
+    <p><a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube Studio ↗</a> · paste in stream title/description. Public link + API key alone cannot edit YouTube metadata.</p>`);
+  const update=()=>{
+    const [suffix,base]=categories[$('#stream-category').value];
+    const words=(source.match(/[\p{L}\p{N}]+/gu)||[]).filter(w=>w.length>=3).map(w=>w.toLowerCase());
+    $('#suggest-title').value=source.slice(0,Math.max(1,97-suffix.length))+' | '+suffix;
+    $('#suggest-tags').value=[...new Set([...base.map(w=>w.toLowerCase()),...words.slice(0,4)])].map(w=>'#'+w.slice(0,24)).join(' ');
+  };
+  $('#stream-category').onchange=update;update();
+  $('#copy-meta').onclick=async()=>{try{await navigator.clipboard.writeText($('#suggest-title').value+'\n\n'+$('#suggest-tags').value);toast('Copied');}catch{showError(Error('Copy the fields manually.'));}};
+  $('#apply-meta').onclick=()=>{const field=$('#slotname');if(field){field.value=$('#suggest-title').value;modal.close();toast('Slot title updated');}};
+}
