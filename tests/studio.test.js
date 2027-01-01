@@ -603,3 +603,55 @@ test('admin can remove built-in samples and member uploads remain saved after re
   await call('/api/admin/videos/'+id,'DELETE');
   assert.ok(!existsSync(join(data,id+'.mp4')));
 });
+
+test('live monitor exposes only authorized slot, bounded public chat, paid events and server logs', {timeout:20000}, async t=>{
+  const key=randomBytes(32).toString('hex'), videoId='Abcdefg-123', requests=[];
+  const {login,call,data,session,target}=await fixture(t,false,{youtubeKey:key,youtubeFetch:async(url,options)=>{
+    requests.push({url,options});
+    assert.equal(options.headers['X-Goog-Api-Key'],key);
+    assert.ok(!url.href.includes(key));
+    if(url.pathname.endsWith('/videos'))return Response.json({items:[{id:videoId,snippet:{title:'Test live',liveBroadcastContent:'live'},statistics:{viewCount:'90',likeCount:'8',commentCount:'2'},liveStreamingDetails:{concurrentViewers:'7',activeLiveChatId:'test-chat'}}]});
+    assert.equal(url.searchParams.get('liveChatId'),'test-chat');
+    const publishedAt=new Date().toISOString();
+    return Response.json({nextPageToken:'next',pollingIntervalMillis:10000,items:[
+      {id:'hello',snippet:{publishedAt,type:'textMessageEvent',displayMessage:'Hello <script>alert(1)</script>'},authorDetails:{displayName:'Viewer'}},
+      {id:'paid',snippet:{publishedAt,type:'superChatEvent',displayMessage:'Nice stream',superChatDetails:{amountMicros:'5000000',currency:'USD',amountDisplayString:'$5.00'}},authorDetails:{displayName:'Supporter'}},
+      {id:'gift',snippet:{publishedAt,type:'giftEvent',giftDetails:{giftName:'Rose',jewelsAmount:10,comboCount:1}},authorDetails:{displayName:'Fan'}},
+      {id:'gift',snippet:{publishedAt,type:'giftEvent',giftDetails:{giftName:'Rose',jewelsAmount:10,comboCount:2}},authorDetails:{displayName:'Fan'}},
+      {id:'deleted',snippet:{publishedAt,type:'textMessageEvent',displayMessage:'Removed'},authorDetails:{displayName:'Fan'}},
+      {id:'tomb',snippet:{publishedAt,type:'messageDeletedEvent',messageDeletedDetails:{deletedMessageId:'deleted'}}}
+    ]});
+  }});
+  await login();
+  const adminCookie=session();
+  const member=await call('/api/admin/users','POST',{email:'host@example.test'},201);
+  const other=await call('/api/admin/users','POST',{email:'other@example.test'},201);
+  await call('/api/login','POST',{email:member.email,key:member.key},200,{cookie:''});
+  const receiver=listen(t,data,target);
+  await wait(400);
+  const {id}=await call('/api/slots','POST',{...defaults,action:'start',youtube:videoId},201);
+  const path='/api/slots/'+id+'/monitor';
+  await wait(150);
+  await call(path);
+  await wait(150);
+  const monitored=await call(path);
+  assert.equal(monitored.chat.status,'live');
+  assert.equal(monitored.chat.messages.length,3);
+  assert.equal(monitored.chat.messages[1].amount.display,'$5.00');
+  assert.equal(monitored.chat.messages[2].gift.combo,2);
+  assert.ok(monitored.logs.some(l=>l.message==='Encoder starting'));
+  assert.ok(!JSON.stringify(monitored).includes(key));
+  assert.ok(!Object.hasOwn(monitored.slot,'sealed'));
+  assert.ok(!JSON.stringify(monitored).includes('test-chat'));
+  assert.equal(requests.filter(r=>r.url.pathname.endsWith('/messages')).length,1);
+  const {monitorMarkup}=await import('../public/views.js');
+  const markup=monitorMarkup(monitored);
+  assert.ok(markup.includes('&lt;script&gt;'));
+  assert.ok(!markup.includes('<script>alert'));
+  assert.ok(markup.includes('$5.00'));
+  await call('/api/login','POST',{email:other.email,key:other.key},200,{cookie:''});
+  await call(path,'GET',undefined,404);
+  assert.equal((await call(path,'GET',undefined,200,{cookie:adminCookie})).chat.messages.length,3);
+  await call('/api/admin/slots/'+id+'/stop','POST',{},200,{cookie:adminCookie});
+  await receiver.done;
+});
