@@ -1,0 +1,27 @@
+# Step 1 of approved paid upgrade: upgrade compute first; storage is still temporary.
+services:
+  - type: web
+    name: oggy-adda-test
+    runtime: docker
+    region: singapore
+    plan: 12c-96g
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: ADMIN_DEVICE_KEY
+        generateValue: true
+      - key: APP_SECRET
+        generateValue: true
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: TEMPORARY_STORAGE
+        value: "true"
+      - key: MAX_STREAMS
+        value: "1"
+      - key: MAX_UPLOAD_MB
+        value: "100"
+      - key: ENCODE_THREADS
+        value: "2"
+      - key: RESERVE_MB
+        value: "96"
