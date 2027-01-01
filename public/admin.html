@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#6d40ed">
+  <meta name="robots" content="noindex,nofollow">
+  <title>OGGY ADDA · Streaming Studio</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" as="font" href="/fonts/DMSans_700Bold.ttf" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body class="admin-page">
+  <div id="boot"><img src="/mark.svg" width="52" alt="OGGY ADDA"><noscript>Please enable JavaScript to open OGGY ADDA.</noscript></div>
+  <main id="login" hidden>
+    <section class="art">
+      <div class="brand"><img src="/mark.svg" alt="" width="42">OGGY<span>ADDA</span></div>
+      <div class="caption"><div class="live-tag"><i data-icon="radio"></i> Administration</div><h1>Your studio,<br>in one place.</h1>
+        <p>Check every broadcast and manage who can go live.</p>
+      </div>
+    </section>
+    <section class="signin">
+      <form id="entry">
+        <div class="login-icon"><i data-icon="radio"></i></div>
+        <h2>Admin sign-in</h2>
+        <p>Manage users, access keys and streams.</p>
+        <label for="email">Admin email</label>
+        <input id="email" type="email" required maxlength="254" autocomplete="username" placeholder="you@example.com">
+        <label for="password">Admin PIN</label>
+        <div class="field"><i data-icon="lock"></i><input type="password" id="password" placeholder="Enter your PIN" autocomplete="current-password" required><button type="button" class="icon-button" data-eye="password" aria-label="Show password"><i data-icon="eye"></i></button></div>
+        <div id="device-prompt" hidden><label for="device-key">New browser verification</label><input type="password" id="device-key" autocomplete="off" placeholder="Admin device key"></div>
+        <p class="form-error" id="loginerror" role="alert"></p>
+        <button class="primary wide" type="submit">Open admin panel <i data-icon="arrow"></i></button>
+        <a class="portal-link" href="/">Member sign-in <i data-icon="arrow"></i></a>
+      </form>
+    </section>
+  </main>
+  <div id="admin" hidden>
+    <aside>
+      <a class="brand" href="#overview"><img src="/mark.svg" width="39" alt="">OGGY<span>ADDA</span></a>
+      <nav aria-label="Admin">
+        <a href="#overview"><i data-icon="grid"></i>Overview</a>
+        <a href="#users"><i data-icon="key"></i>Users &amp; keys</a>
+        <a href="#streams"><i data-icon="radio"></i>Streams</a>
+        <a href="#media"><i data-icon="library"></i>Videos</a>
+        <a href="#activity"><i data-icon="pulse"></i>Activity</a>
+      </nav>
+      <div class="side-links"><a href="/"><i data-icon="play"></i>Open studio <i data-icon="external"></i></a></div>
+      <div class="side-bottom">
+        <div class="account"><div class="avatar">OA</div><div class="who"><b id="admin-email"></b><small>Administrator</small></div>
+        <button class="icon-button" data-act="exit" title="Sign out" aria-label="Sign out"><i data-icon="logout"></i></button></div>
+      </div>
+      <button class="icon-button phone-menu" data-act="menu" aria-label="Admin menu"><i data-icon="menu"></i></button>
+    </aside>
+    <main id="main">
+      <header><div class="page-title"><h1 id="heading">Overview</h1><span id="connection" class="connection">Server online</span></div>
+      <button class="primary" data-act="issue"><i data-icon="plus"></i>Generate key</button></header>
+      <div id="admin-notices"></div>
+      <div id="admin-bar"></div>
+      <section id="panel"></section>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog><div id="toast" role="status" hidden></div>
+</body>
+</html>

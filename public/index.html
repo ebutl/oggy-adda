@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#6d40ed">
+  <meta name="robots" content="noindex,nofollow">
+  <title>OGGY ADDA · Streaming Studio</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" as="font" href="/fonts/DMSans_700Bold.ttf" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="boot"><img src="/mark.svg" width="52" alt="OGGY ADDA"><noscript>Please enable JavaScript to open OGGY ADDA.</noscript></div>
+  <main id="login" hidden>
+    <section class="art">
+      <div class="brand"><img src="/mark.svg" alt="" width="42">OGGY<span>ADDA</span></div>
+      <div class="caption"><div class="live-tag"><i data-icon="radio"></i> YouTube Live</div><h1>Stream around<br>the clock.</h1>
+        <p>Turn your videos into live streams, even when your devices are offline.</p>
+      </div>
+    </section>
+    <section class="signin">
+      <form id="entry">
+        <div class="login-icon"><i data-icon="radio"></i></div>
+        <h2>Welcome back</h2>
+        <p>Sign in to your private streaming studio.</p>
+        <label for="email">Email address</label>
+        <input id="email" type="email" required maxlength="254" autocomplete="username" placeholder="you@example.com">
+        <label for="password">Access key</label>
+        <div class="field"><i data-icon="lock"></i><input type="password" id="password" placeholder="Paste your access key" autocomplete="current-password" required><button type="button" class="icon-button" data-eye="password" aria-label="Show password"><i data-icon="eye"></i></button></div>
+        <p class="form-error" id="loginerror" role="alert"></p>
+        <button class="primary wide" type="submit">Open studio <i data-icon="arrow"></i></button>
+        <details><summary>Where do I get an access key?</summary><p>Your studio administrator can generate a key for your email. Your YouTube stream key is used later, once you sign in.</p></details>
+        <a class="portal-link" href="/admin">Administrator sign-in <i data-icon="arrow"></i></a>
+      </form>
+    </section>
+  </main>
+  <div id="studio" hidden>
+    <aside>
+      <a href="#dashboard" class="brand"><img src="/mark.svg" alt="" width="39">OGGY<span>ADDA</span></a>
+      <nav aria-label="Studio">
+        <a href="#dashboard" data-page="dashboard"><i data-icon="grid"></i>Dashboard</a>
+        <a href="#slots" data-page="slots"><i data-icon="radio"></i>Live slots<span id="slotcount" hidden></span></a>
+        <a href="#videos" data-page="videos"><i data-icon="library"></i>Video library</a>
+        <a href="#activity" data-page="activity"><i data-icon="pulse"></i>Activity</a>
+      </nav>
+      <div class="side-links"><a id="admin-link" href="/admin" hidden><i data-icon="key"></i>Admin panel</a>
+        <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer"><i data-icon="youtube"></i>YouTube Studio<i data-icon="external"></i></a>
+        <button data-act="guide"><i data-icon="help"></i>Setup guide</button>
+      </div>
+      <div class="side-bottom">
+        <div id="storage"></div>
+        <div class="account"><div class="avatar">OA</div><div class="who"><b id="person"></b><small id="role"></small></div>
+          <button class="icon-button" aria-label="Sign out" title="Sign out" data-act="logout"><i data-icon="logout"></i></button>
+        </div>
+      </div>
+      <button class="icon-button phone-menu" aria-label="Studio menu" data-act="menu"><i data-icon="menu"></i></button>
+    </aside>
+    <main id="main">
+      <header><div class="page-title"><h1 id="page-heading">Dashboard</h1><span id="connection" class="connection">Server online</span></div>
+        <div class="head-actions"><button class="primary" id="head-action" data-act="upload"><i data-icon="upload"></i> Upload video</button></div>
+      </header>
+      <div id="notice"></div>
+      <div id="batch"></div><div id="uploads"></div>
+      <section id="dashboard" class="page">
+        <div class="deck">
+          <div class="source-area"><div class="card preview" id="preview"></div><div class="card queue" id="queue"></div></div>
+          <div class="card settings" id="settings"></div>
+        </div>
+        <div class="section-title"><h2>Video library</h2><a href="#videos">View all <i data-icon="arrow"></i></a></div>
+        <div id="recent" class="videos"></div>
+      </section>
+      <section id="videos" class="page" hidden>
+        <div class="library-actions"><button class="secondary" data-act="playlist"><i data-icon="list"></i> Build or open a playlist</button></div><div class="toolbar"><div class="field search"><i data-icon="search"></i><input type="search" id="search" placeholder="Search videos" aria-label="Search videos"></div><select id="sort" aria-label="Sort videos"><option value="new">Newest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option><option value="duration">Longest first</option></select></div>
+        <div id="allvideos" class="videos"></div>
+      </section>
+      <section id="slots" class="page" hidden>
+        <div class="toolbar"><div id="slot-info"></div><select id="filter" aria-label="Filter slots"><option value="all">All slots</option><option value="running">Active</option><option value="scheduled">Scheduled</option><option value="ready">Saved</option><option value="finished">Ended or failed</option></select></div>
+        <div id="slot-list"></div>
+      </section>
+      <section id="activity" class="page" hidden><div id="events"></div></section>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body></html>
