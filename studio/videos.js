@@ -1,4 +1,4 @@
-import { existsSync, rmSync, renameSync, statSync, openSync, closeSync, readSync, writeFileSync, truncateSync } from 'node:fs';
+import { existsSync, rmSync, renameSync, statSync, openSync, closeSync, readSync, writeFileSync, truncateSync, fsyncSync } from 'node:fs';
 import {createHash} from 'node:crypto';
 import {open} from 'node:fs/promises';
 import { execFile } from 'node:child_process';
@@ -110,6 +110,7 @@ export function createLibrary(store) {
   }
   function drop(id,owner) {
     const row=video(id,owner,true);
+    check(!pendingWrites.has(id),'A chunk is still saving. Wait a moment before removing this video.',409);
     check(!get('SELECT slot FROM playlist_items WHERE video=?',id) && !get('SELECT id FROM slots WHERE video=?',id), 'This video belongs to a live slot. Change or delete the slot first.',409);
     check(!get('SELECT lists.id FROM lists,json_each(lists.items) j WHERE j.value=? LIMIT 1',id),'Remove this video from any saved playlists first.',409);
     if (current?.id===id) { current.cancel=true; terminate(current.child); }
@@ -176,7 +177,11 @@ export function createLibrary(store) {
     if (closing || job.cancel) return;
     check(existsSync(file(row,'jpg')),'Could not generate a video preview.');
     check(statSync(dest).size-row.size<=storage(row.owner).remaining,'The prepared video would exceed your storage allowance. Try Original mode or ask for more space.',413);
+    const fd=openSync(dest,'r');
+    try { fsyncSync(fd); } finally { closeSync(fd); }
     renameSync(dest,file(row));
+    const dir=openSync(store.data,'r');
+    try { fsyncSync(dir); } finally { closeSync(dir); }
     run("UPDATE videos SET status='ready',size=?,duration=?,height=?,width=?,compat=?,updated=? WHERE id=?",
       statSync(file(row)).size,result.duration,h,w,result.compat,Date.now(),row.id);
     if(!row.original)rmSync(file(row,'part'),{force:true});
@@ -207,6 +212,9 @@ export function createLibrary(store) {
     db.exec("UPDATE videos SET status='queued' WHERE status='processing'");
     for(const v of all("SELECT * FROM videos WHERE status='queued'")){
       if(v.original && !existsSync(file(v,'part')) && existsSync(file(v)))renameSync(file(v),file(v,'part'));
+    }
+    for(const v of all("SELECT * FROM videos WHERE sample=0 AND status='ready'")){
+      if(existsSync(file(v))) { rmSync(file(v,'part'),{force:true}); rmSync(file(v,'temp.mp4'),{force:true}); }
     }
     clean(); kick();
   }

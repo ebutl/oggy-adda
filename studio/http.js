@@ -161,7 +161,7 @@ export function createStudio(config, testIngest) {
         store.event('stop',s.name,'Administrator removed saved slot '+s.id.slice(-6));
         return toJSON(res,{report:report()});
       }
-      const remove=path.match(/^\/api\/admin\/videos\/([a-f0-9]{24})$/);
+      const remove=path.match(/^\/api\/admin\/videos\/([a-z0-9]+)$/);
       if(remove && method==='DELETE'){
         const v=video(remove[1]);
         library.drop(v.id,v.owner);

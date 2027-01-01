@@ -44,7 +44,7 @@ export function reporting(store,access,streams,library) {
       s.attempts,s.retryAt,s.note,v.name AS source,v.size,v.duration,v.height,v.width
       FROM slots s JOIN videos v ON v.id=s.video ORDER BY s.updated DESC`)
       .map(streams.details);
-    const videos=all('SELECT id,owner,name,size,received,created,status,note,height,width,duration FROM videos WHERE sample=0 ORDER BY created DESC')
+    const videos=all('SELECT id,owner,name,size,received,created,status,note,height,width,duration,sample FROM videos ORDER BY sample ASC,created DESC')
       .map(v=>({...v,progress:library.progress(v.id)}));
     const daily=all(`SELECT day,sum(seconds) AS seconds,sum(bytes) AS bytes,sum(starts) AS starts,
        sum(retries) AS retries,sum(failures) AS failures FROM usage
