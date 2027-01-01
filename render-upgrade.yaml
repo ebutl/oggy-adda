@@ -1,0 +1,34 @@
+# Explicitly approved paid upgrade of the EXISTING oggy-adda-test service.
+# Never select a paid blueprint path or sync this file without reviewing costs.
+services:
+  - type: web
+    name: oggy-adda-test
+    runtime: docker
+    region: singapore
+    plan: 12c-96g
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    disk:
+      name: oggy-studio
+      mountPath: /var/data
+      sizeGB: 500
+    envVars:
+      - key: ADMIN_DEVICE_KEY
+        generateValue: true
+      - key: APP_SECRET
+        generateValue: true
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: TEMPORARY_STORAGE
+        value: "false"
+      - key: PERSISTENT_DISK
+        value: "true"
+      - key: MAX_STREAMS
+        value: "12"
+      - key: MAX_UPLOAD_MB
+        value: "0"
+      - key: ENCODE_THREADS
+        value: "8"
+      - key: RESERVE_MB
+        value: "1024"
