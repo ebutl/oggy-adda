@@ -1,0 +1,13 @@
+data/
+node_modules/
+.env
+.env.*
+*.log
+*.sqlite*
+*.part
+*.pem
+*.key
+*.crt
+*.tmp
+.DS_Store
+coverage/

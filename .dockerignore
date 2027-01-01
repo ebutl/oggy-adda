@@ -1,0 +1,11 @@
+*
+!studio/
+!studio/*.js
+!public/
+!public/**
+!clips/
+!clips/*.jpg
+!clips/*.mp4
+!server.js
+!container.js
+!package.json
