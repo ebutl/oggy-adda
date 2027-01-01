@@ -79,6 +79,13 @@ export function openStore(config) {
       created INTEGER,issued INTEGER,expires INTEGER,lastLogin INTEGER,lastSeen INTEGER,logins INTEGER DEFAULT 0,
       cap INTEGER NOT NULL DEFAULT 1,quota INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS telegram_bots(
+      owner TEXT PRIMARY KEY, botId TEXT NOT NULL UNIQUE, username TEXT NOT NULL,
+      telegramId TEXT NOT NULL, sealed TEXT NOT NULL, generation TEXT NOT NULL,
+      pairHash TEXT, pairExpires INTEGER, paired INTEGER NOT NULL DEFAULT 0,
+      offset INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, lastSeen INTEGER,
+      error TEXT NOT NULL DEFAULT ''
+    );
     CREATE TABLE IF NOT EXISTS usage(
       day TEXT, owner TEXT, seconds REAL DEFAULT 0, bytes INTEGER DEFAULT 0,
       starts INTEGER DEFAULT 0, retries INTEGER DEFAULT 0, failures INTEGER DEFAULT 0,
@@ -157,11 +164,12 @@ export function openStore(config) {
   const current=get('SELECT value FROM settings WHERE key=?',marker);
   const savedSlot=get('SELECT id,sealed FROM slots LIMIT 1');
   const api=get("SELECT key AS id,value AS sealed FROM settings WHERE key='youtube-api-v3'");
-  const protectedData=savedSlot || api || get('SELECT id FROM members WHERE hash IS NOT NULL LIMIT 1');
+  const savedBot=get("SELECT 'telegram-bot:'||owner AS id,sealed FROM telegram_bots LIMIT 1");
+  const protectedData=savedSlot || api || savedBot || get('SELECT id FROM members WHERE hash IS NOT NULL LIMIT 1');
   if(protectedData){
     try {
       if(current)check(unlock({id:marker,sealed:current.value})==='oggy-adda','Secret mismatch.');
-      else if(savedSlot||api)unlock(savedSlot||api);
+      else if(savedSlot||api||savedBot)unlock(savedSlot||api||savedBot);
     } catch {
       db.close();
       throw Error('APP_SECRET does not match this disk or the saved credentials are damaged. Restore the original APP_SECRET and check your backup. No stream workers were started.');

@@ -7,6 +7,7 @@ import { openStore, MiB, ROOT, check, title, Problem } from './store.js';
 import { requireMediaTools } from './tools.js';
 import { createLibrary } from './videos.js';
 import { createStreams } from './streams.js';
+import { createTelegram } from './telegram.js';
 
 const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.jpg':'image/jpeg', '.mp4':'video/mp4',
@@ -68,6 +69,7 @@ export function createStudio(config, testIngest) {
   const library=createLibrary(store);
   const streams=createStreams(store,testIngest);
   const report=reporting(store,auth,streams,library);
+  const telegram=createTelegram(store,auth,streams,library,report);
   function state(actor) {
     const owner=actor.id;
     streams.yt.poll();
@@ -89,6 +91,7 @@ export function createStudio(config, testIngest) {
       if(path==='/healthz')return toJSON(res,{ok:true});
       if(path==='/')return serve(req,res,join(ROOT,'public','index.html'));
       if(path==='/admin' || path==='/admin/')return serve(req,res,join(ROOT,'public','admin.html'));
+      if(path==='/telegram' || path==='/telegram/')return serve(req,res,join(ROOT,'public','telegram.html'));
       if(path==='/cover.jpg')return serve(req,res,join(ROOT,'clips','afterglow.jpg'),true);
       if(/^\/(?:[a-z-]+\.(?:js|css|svg)|fonts\/[A-Za-z0-9_]+\.ttf)$/.test(path))
         return serve(req,res,join(ROOT,'public',path),path.startsWith('/fonts/'));
@@ -114,6 +117,15 @@ export function createStudio(config, testIngest) {
     if(method==='POST' && path==='/api/logout'){
       auth.logout(req,res);
       return toJSON(res,{ok:true});
+    }
+    if(path==='/api/telegram'){
+      if(read)return toJSON(res,telegram.status(owner));
+      if(method==='POST'){
+        const body=await payload();
+        return toJSON(res,await telegram.configure(owner,body,()=>auth.session(req)===actor));
+      }
+      if(method==='DELETE'){recheck();return toJSON(res,telegram.disconnect(owner));}
+      throw new Problem(405,'Unsupported action.');
     }
     if(path.startsWith('/api/admin/')){
       check(owner==='admin','Administrator access required.',403);
@@ -228,12 +240,13 @@ export function createStudio(config, testIngest) {
       toJSON(res,{error:'Server error. Check the service and disk.'},500);
     });
   });
-  library.start(); streams.start();
+  library.start(); streams.start(); telegram.start();
   const cleaner=setInterval(()=>{auth.clean();library.clean();},60000);
   async function close() {
     clearInterval(cleaner);
     const done=new Promise(resolve=>server.close(resolve));
     server.closeAllConnections();
+    await telegram.close();
     await Promise.all([library.close(),streams.close(),done]);
     db.close();
   }

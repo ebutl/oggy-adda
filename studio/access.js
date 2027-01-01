@@ -131,6 +131,7 @@ export function createAccess(store) {
       }else run("UPDATE members SET state='revoked',hash=NULL,tail=NULL WHERE id=?",owner);
       expireSessions(owner);
     }else throw new Problem(400,'Unsupported action.');
+    if(action==='rotate'||action==='revoke')run('DELETE FROM telegram_bots WHERE owner=?',owner);
     const message=({issue:'Access key issued',rotate:'Replacement key issued',enable:'Access restored',suspend:'User suspended',revoke:'Access revoked',settings:'Limits updated'})[action];
     event('save',email,message);
     return {owner,email,key};
