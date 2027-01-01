@@ -33,7 +33,7 @@ export function videoCards(videos,chosen,showSelected) {
            ${ready?`<img src="/media/${v.id}.jpg" loading="lazy" alt=""><span class="mini-play">${i('play')}</span><span class="duration">${duration(v.duration)}</span>`:`<div class="placeholder">${i(v.status==='failed'?'alert':'film')}${status[v.status]}</div>`}
            ${selected?`<span class="tick">${i('check')}</span>`:''}
          </div>
-         <div class="tile-text"><b>${esc(v.name)}</b><small>${v.sample?'Sample &nbsp;·&nbsp; ':''}${ready?Math.min(v.width,v.height)+'p &nbsp;·&nbsp; '+fmtSize(v.size):esc(v.note||status[v.status])}</small></div>
+         <div class="tile-text"><b>${esc(v.name)}</b><small>${v.sample?'Sample &nbsp;·&nbsp; ':ready?'Ready &nbsp;·&nbsp; ':''}${ready?Math.min(v.width,v.height)+'p &nbsp;·&nbsp; '+fmtSize(v.size):esc(v.note||status[v.status])}</small></div>
        </button>
        ${small('options','Video options','more',v.id)}
     </article>`;
@@ -73,7 +73,7 @@ export function editor(s,v) {
       <input id="watch" autocomplete="off" value="${s?.yt?'https://youtu.be/'+esc(s.yt):''}" placeholder="https://youtu.be/…">
       <small>Use the public video link for views and live viewers.</small>
     </details>
-    <label class="looprow">${i('loop')} <span id="loop-label">Loop video</span><input type="checkbox" role="switch" id="loop" ${!s||s.loop?'checked':''}></label>
+    <label class="looprow">${i('loop')} <span id="loop-label">Repeat same video</span><input type="checkbox" role="switch" id="loop" ${!s||s.loop?'checked':''}></label>
     <div class="transfer"><span>Estimated transfer</span><b id="hourly"></b></div>
     <div class="editor-actions">
       <div class="action-row"><button class="primary" type="submit" ${v?'':'disabled'}>${i('radio')} Start stream</button>

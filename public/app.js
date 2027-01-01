@@ -139,6 +139,7 @@ function render(){
   const room=storage.quota?storage.remaining:storage.free, full=storage.quota||storage.total;
   set('#storage',`<div>${i('drive')}<b>Storage</b></div><div class="track"><span style="width:${Math.min(100,Math.max(0,100*(1-room/full)))}%"></span></div><small>${fmtSize(room)} free of ${fmtSize(full)}</small>`);
   let notice='';
+  if(!state.temporary && page==='videos')notice='<div class="warning info">'+i('drive')+' Persistent server storage · Ready videos stay saved until you delete them.</div>';
   if(state.temporary)notice=`<div class="warning">${i('alert')} Temporary storage. Restarting this service can erase uploads and schedules.</div>`;
   if(activeCount && page==='dashboard' && !busy(slot(slotId)))notice+=`<a href="#slots" class="warning info">${i('radio')} ${activeCount} active · View live slots ${i('arrow')}</a>`;
   const selectedSlot=slot(slotId);
@@ -183,11 +184,11 @@ function render(){
     if($('#hourly')){
       const stats=total(tracks());
       $('#hourly').textContent=stats.duration ? fmtSize(stats.size*3600/stats.duration)+'/hour' : '—';
-      $('#loop-label').textContent=selection.length>1?'Loop playlist':'Loop video';
+      $('#loop-label').textContent=(selection.length>1?'Loop playlist':'Repeat same video')+($('#loop').checked?' · Until stopped':' · Play once');
       $('#loop').onchange=render;
     }
     const source=$('#screen');
-    if(source)source.loop=selection.length===1;
+    if(source)source.loop=selection.length===1 && !!($('#loop')?.checked??selectedSlot?.loop??true);
     const lock=watching && selection.length>1;
     const chooser=$('#preview [data-act="change"]');
     if(chooser){
@@ -354,7 +355,7 @@ function uploader(){
     <div id="picked-files" class="picked-files"></div>
     <label for="quality">Stream quality</label>
     <select id="quality"><option value="-1" selected>Auto · Original or 720p</option><option value="0">Original MP4 · H.264 + AAC</option><option value="720">720p HD · 30 fps</option><option value="1080">1080p Full HD · 30 fps</option></select>
-    <p class="dialog-copy">Auto keeps compatible H.264 / AAC MP4 files at full quality. Other files convert to 720p and need extra disk space. To resume an upload, select the same file and quality.</p>
+    <p class="dialog-copy">Auto keeps compatible H.264 / AAC MP4 files at full quality. Other files convert to 720p. Keep this page open until the upload is saved, then wait for Ready. To resume an interrupted upload, select the same file and quality.</p>
     <div class="dialog-actions">${button('close','Cancel')}<button type="submit" class="primary">${i('upload')} Upload</button></div>
   </form>`);
   const drop=$('#drop');
@@ -412,7 +413,14 @@ async function upload(file,height){
         await new Promise(r=>setTimeout(r,1000*2**retries++));
       }
     }
-    if(!job.cancelled && state)return id;
+    if(!job.cancelled && state && n===file.size) {
+      // Confirm the final chunk reached the server and the durable record is visible.
+      const saved=await request('/api/state');
+      if(!saved.videos.some(v=>v.id===id && v.received>=file.size && v.status!=='uploading'))
+        throw Error('Upload not confirmed. Select the same file and quality to resume.');
+      apply(saved);
+      return id;
+    }
   }finally{uploading=null;await refresh();}
 }
 window.addEventListener('beforeunload',e=>{if(uploading||batch?.sending){e.preventDefault();e.returnValue='';}});
@@ -573,7 +581,7 @@ async function uploadBatch(files,height){
   group.sending=false;
   if(!group.cancelled && !group.errors.length && files.length===1){
     batch=null;
-    toast('Uploaded. Preparing your video…');
+    toast('Upload saved on server. Wait for Ready before streaming.');
     location.hash='videos';
   }
   render();

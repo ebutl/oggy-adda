@@ -160,7 +160,7 @@ function mediaList(rows){
   if(!rows.length)return empty('library','No matching uploads','Uploaded videos and files in preparation appear here.');
   return `<div class="card record-list">${rows.map(v=>`<article class="record media-record">
     ${v.status==='ready'?`<button class="click-clip" data-act="source" data-id="${v.id}" aria-label="Preview video"><img alt="" src="/media/${v.id}.jpg"></button>`:`<div class="softicon">${i('film')}</div>`}
-    <div class="record-title"><b>${esc(v.name)}</b>${personLink(v.owner)}<small>${v.duration?duration(v.duration)+' · ':''}${bytes(v.size)}</small></div>
+    <div class="record-title"><b>${esc(v.name)}</b>${personLink(v.owner)}<small>${v.sample?'Built-in sample · ':''}${v.duration?duration(v.duration)+' · ':''}${bytes(v.size)}</small></div>
     <div class="state-cell"><b>${esc(v.status)} ${v.status==='uploading'?Math.floor(v.received/v.size*100)+'%':v.status==='processing'?v.progress+'%':''}</b><small>${esc(v.note||date(v.created))}</small></div>
     <div class="record-actions">${small('deletevideo','Remove video','trash',v.id)}</div></article>`).join('')}</div>`;
 }
@@ -368,7 +368,7 @@ document.addEventListener('click',async e=>{
       }
       case 'deletevideo':{
         const v=data.videos.find(v=>v.id===id);
-        confirm('Delete video?',`Remove ${esc(v.name)} for ${esc(email(v.owner))}? This permanently removes the upload. Videos linked to slots are protected.`,'Delete',()=>update('videos/'+id,null,'Upload removed','DELETE'),true);break;
+        confirm('Delete video?',`Remove ${esc(v.name)} for ${esc(email(v.owner))}? ${v.sample?'This hides the sample from all studios permanently.':'This permanently removes the upload.'} Videos linked to slots or saved playlists are protected.`,'Delete',()=>update('videos/'+id,null,'Upload removed','DELETE'),true);break;
       }
       case 'source':{
         dialog('Source preview',`<video src="/media/${id}.mp4" poster="/media/${id}.jpg" class="option-pic" controls playsinline preload="metadata"></video><p class="dialog-copy">This plays the source video locally.</p>`);break;
