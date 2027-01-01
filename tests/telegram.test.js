@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync,rmSync,readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { createStudio } from '../studio/http.js';
+
+test('Telegram configuration, private pairing, role isolation, confirmation and key lifecycle',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'oggy-tg-'));
+  const secret=randomBytes(32).toString('hex'),pin=randomBytes(16).toString('hex');
+  const tokenA='123456789:'+randomBytes(30).toString('base64url'),tokenB='123456790:'+randomBytes(30).toString('base64url'),tokenC='123456791:'+randomBytes(30).toString('base64url');
+  const queues=new Map(),sent=[];let sequence=1;
+  const add=(token,msg)=>{const q=queues.get(token)||[];q.push({update_id:sequence++,...msg});queues.set(token,q)};
+  const telegramTransport=async(token,method,body,signal)=>{
+    if(method==='getMe')return {id:Number(token.split(':')[0]),is_bot:true,username:'bot_'+token.split(':')[0]};
+    if(method==='getWebhookInfo')return {url:token===tokenC?'https://example.invalid/hook':''};
+    if(method==='getUpdates'){await wait(30,undefined,{signal});return (queues.get(token)||[]).filter(u=>u.update_id>=body.offset).slice(0,body.limit);}
+    sent.push({token,method,body});return true;
+  };
+  const config={data:dir,adminEmail:'admin@example.test',adminPin:pin,secret,maxStreams:2,secure:false,telegramTransport};
+  let studio=createStudio(config,'rtmp://127.0.0.1:1/local/');
+  studio.server.listen(0,'127.0.0.1');await once(studio.server,'listening');
+  let base='http://127.0.0.1:'+studio.server.address().port;
+  t.after(async()=>{await studio.close();rmSync(dir,{recursive:true,force:true});});
+  const cookies={};
+  async function req(role,path,method='GET',body,want=200){
+    const r=await fetch(base+path,{method,headers:{cookie:cookies[role]||'','X-Oggy':'studio',origin:base,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+    const raw=await r.text();assert.equal(r.status,want,path+' '+raw.slice(0,200));assert.ok(!raw.includes(tokenA)&&!raw.includes(tokenB)&&!raw.includes(tokenC),'Never return bot tokens');
+    if(r.headers.has('set-cookie'))cookies[role]=r.headers.get('set-cookie').split(';')[0];
+    return JSON.parse(raw);
+  }
+  const until=async(fn,ms=7500)=>{const end=Date.now()+ms;while(Date.now()<end){const r=await fn();if(r)return r;await wait(80);}assert.fail('Timed out waiting for Telegram update');};
+  const message=(uid,chatType,text)=>({message:{from:{id:uid,is_bot:false},chat:{id:uid,type:chatType},text}});
+  const callback=(uid,chatType,data)=>({callback_query:{id:String(sequence),from:{id:uid,is_bot:false},message:{chat:{id:uid,type:chatType},message_id:100,date:Math.floor(Date.now()/1000)},data}});
+  const replies=token=>sent.filter(s=>s.token===token&&['sendMessage','editMessageText'].includes(s.method));
+  const last=token=>replies(token).at(-1)?.body;
+  const dispatch=async(token,uid,data)=>{const prev=replies(token).length;add(token,callback(uid,'private',data));return until(()=>replies(token).length>prev&&last(token));};
+  await req('anon','/api/telegram','GET',undefined,401);
+  await req('admin','/api/admin/login','POST',{email:'admin@example.test',key:pin});
+  const member=await req('admin','/api/admin/users','POST',{email:'member@example.test',cap:1},201);
+  await req('member','/api/login','POST',{email:member.email,key:member.key});
+  const adminSlot=await req('admin','/api/slots','POST',{name:'Admin-only saved stream',video:'drift',loop:true,action:'save',key:'test-private-1234'},201);
+  const memberSlot=await req('member','/api/slots','POST',{name:'Member-only saved stream',video:'drift',loop:true,action:'save',key:'test-member-1234'},201);
+  await req('admin','/api/telegram','POST',{token:'wrong',telegramId:'111'},400);
+  await req('admin','/api/telegram','POST',{token:tokenC,telegramId:'111'},409);
+  let a=await req('admin','/api/telegram','POST',{token:tokenA,telegramId:'111'});
+  await req('member','/api/telegram','POST',{token:tokenA,telegramId:'222'},409);
+  let b=await req('member','/api/telegram','POST',{token:tokenB,telegramId:'222'});
+  assert.equal(a.bot.paired,false);assert.equal(b.role,'Member');assert.equal(b.bots,undefined);
+  const acode=new URL(a.pairLink).searchParams.get('start'),bcode=new URL(b.pairLink).searchParams.get('start');
+  add(tokenA,message(999,'private','/start '+acode));add(tokenA,message(111,'group','/start '+acode));
+  await wait(1350);assert.equal((await req('admin','/api/telegram')).bot.paired,false);assert.equal(replies(tokenA).length,0);
+  add(tokenA,message(111,'private','/start '+acode));add(tokenB,message(222,'private','/start '+bcode));
+  await until(async()=> (await req('admin','/api/telegram')).bot.paired && (await req('member','/api/telegram')).bot.paired);
+  assert.match(last(tokenA).text,/Administrator/);assert.match(last(tokenB).text,/Member/);
+  assert.equal((await req('admin','/api/telegram')).bots.length,2);
+  let m=await dispatch(tokenB,222,'sp:0');assert.match(m.text,/Member-only/);assert.doesNotMatch(m.text,/Admin-only/);
+  let ad=await dispatch(tokenA,111,'sp:0');assert.match(ad.text,/Member-only/);assert.match(ad.text,/Admin-only/);
+  m=await dispatch(tokenB,222,'s:'+adminSlot.id);assert.match(m.text,/not found/i);
+  m=await dispatch(tokenB,222,'up:0');assert.match(m.text,/Administrator access required/);
+  m=await dispatch(tokenB,222,'ask:dslot:'+adminSlot.id);assert.match(m.text,/not found/i);
+  m=await dispatch(tokenB,222,'ask:dslot:'+memberSlot.id);assert.match(m.text,/Confirm/);const nonce=m.reply_markup.inline_keyboard[0][0].callback_data;
+  // Confirmation belongs to its owner: a different bot cannot execute it.
+  ad=await dispatch(tokenA,111,nonce);assert.match(ad.text,/Confirmation expired/);
+  assert.equal((await req('member','/api/state')).slots.length,1);
+  m=await dispatch(tokenB,222,nonce);assert.match(m.text,/Action accepted/);assert.equal((await req('member','/api/state')).slots.length,0);
+  m=await dispatch(tokenB,222,nonce);assert.match(m.text,/Confirmation expired/);
+  assert.equal((await req('admin','/api/state')).slots.length,1);
+  const db=new DatabaseSync(join(dir,'studio.sqlite'),{readOnly:true});
+  const records=db.prepare('SELECT sealed,pairHash,paired FROM telegram_bots').all();db.close();
+  assert.equal(records.length,2);assert.ok(records.every(r=>r.paired&&r.pairHash===null&&!r.sealed.includes(tokenA)&&!r.sealed.includes(tokenB)));
+  const prev=replies(tokenB).length;
+  await req('admin','/api/admin/users/'+member.owner+'/suspend','POST',{});
+  add(tokenB,message(222,'private','/start'));await wait(1300);assert.equal(replies(tokenB).length,prev);
+  await req('admin','/api/admin/users/'+member.owner+'/rotate','POST',{});
+  assert.equal((await req('admin','/api/telegram')).bots.length,1);
+  await studio.close();studio=createStudio(config,'rtmp://127.0.0.1:1/local/');studio.server.listen(0,'127.0.0.1');await once(studio.server,'listening');base='http://127.0.0.1:'+studio.server.address().port;await req('admin','/api/admin/login','POST',{email:'admin@example.test',key:pin});
+  assert.equal((await req('admin','/api/telegram')).bot.paired,true);
+  await req('admin','/api/telegram','DELETE');assert.equal((await req('admin','/api/telegram')).bot.connected,false);
+  assert.ok(!JSON.stringify(sent.map(x=>x.body)).includes(tokenA));assert.ok(!JSON.stringify(sent.map(x=>x.body)).includes(tokenB));
+});
