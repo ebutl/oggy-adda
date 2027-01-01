@@ -25,7 +25,7 @@ export function createStreams(store, ingest = youtube) {
   function finish(s, status, note) {
     change(s.id,status,note,{retryAt:null,startAt:null,endAt:null,attempts:0});
     if(status==='error')meter(s.owner,{failures:1});
-    event(status==='error'?'error':'stop',s.name,note,s.owner);
+    event(status==='error'?'error':'stop',s.name,note,s.owner,s.id);
   }
   function checkCapacity(s, key) {
     const other = occupied().filter(row=>row.id!==s.id);
@@ -87,7 +87,7 @@ export function createStreams(store, ingest = youtube) {
     });
     playlists.collect();
     if (body.action==='start') launch(slot(s.id));
-    else event(planned?'schedule':'save',name,planned?'Stream scheduled':'Live slot saved',owner);
+    else event(planned?'schedule':'save',name,planned?'Stream scheduled':'Live slot saved',owner,s.id);
     playlists.kick();
     if(link)yt.poll();
     return s.id;
@@ -122,7 +122,7 @@ export function createStreams(store, ingest = youtube) {
     }
     const when=Date.now();
     change(s.id,'starting','Connecting to YouTube…',{started:s.started||when,retryAt:null,startAt:null});
-    if (!s.attempts) event('start',s.name,'Encoder starting',s.owner);
+    if (!s.attempts) event('start',s.name,'Encoder starting',s.owner,s.id);
     const job={ owner:s.owner, last:when, sent:0, bytes:0, billed:0, recorded:0, active:false, stop:null, reason:'Could not send video. Check the stream key and YouTube Studio.' };
     const args=['-re',...(s.loop?['-stream_loop','-1']:[]),...input,'-map','0:v:0','-map','0:a:0',
       '-c','copy','-map_metadata','-1','-rw_timeout','15000000',
@@ -138,7 +138,7 @@ export function createStreams(store, ingest = youtube) {
         job.active=true;
         change(s.id,'streaming','Sending to YouTube. Check visibility in YouTube Studio.',{wasLive:1});
         meter(s.owner,{starts:1});
-        event('live',s.name,'Sending video to YouTube',s.owner);
+        event('live',s.name,'Sending video to YouTube',s.owner,s.id);
       }
     },line=>{
       if (/denied|invalid stream|authentication|badname|already publishing|not permitted/i.test(line))
@@ -162,7 +162,7 @@ export function createStreams(store, ingest = youtube) {
             const delay=(backoff[attempts]||300)*1000;
             change(s.id,'reconnecting',job.reason,{attempts:attempts+1,retryAt:Date.now()+delay});
             meter(s.owner,{retries:1});
-            event('retry',s.name,'Reconnecting in '+delay/1000+' seconds',s.owner);
+            event('retry',s.name,'Reconnecting in '+delay/1000+' seconds',s.owner,s.id);
           }
         }
       }
@@ -185,7 +185,7 @@ export function createStreams(store, ingest = youtube) {
       terminate(job.child);
     } else if (s.status==='scheduled') {
       change(id,'ready','',{startAt:null,endAt:null,started:null});
-      event('stop',s.name,'Schedule cancelled',s.owner);
+      event('stop',s.name,'Schedule cancelled',s.owner,s.id);
     } else if (running.includes(s.status)) finish(s,'ended',note);
     else check(false,'This slot is already stopped.',409);
   }
@@ -194,7 +194,7 @@ export function createStreams(store, ingest = youtube) {
     check(!running.includes(s.status) && s.status!=='scheduled','Stop the stream or cancel its schedule first.',409);
     run('DELETE FROM slots WHERE id=?',id);
     playlists.unlink(id);playlists.collect();
-    event('stop',s.name,'Slot and saved key removed',s.owner);
+    event('stop',s.name,'Slot and saved key removed',s.owner,s.id);
   }
   function block(owner) {
     for(const row of occupied()) if(row.owner===owner)stop(row.id,'Account access ended');

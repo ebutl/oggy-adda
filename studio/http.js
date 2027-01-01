@@ -201,6 +201,17 @@ export function createStudio(config, testIngest) {
       streams.playlists.removeList(owner,listId);
       return toJSON(res,state(actor));
     }
+    const monitor=path.match(/^\/api\/slots\/([a-f0-9]{24})\/monitor$/);
+    if(monitor && read){
+      const s=store.slot(monitor[1],owner==='admin'?null:owner);
+      streams.yt.poll();
+      const {sealed,...safe}=s;
+      const details=streams.details(safe);
+      const active=['starting','streaming','reconnecting','preparing'].includes(s.status);
+      const chat=streams.yt.chat(s.yt,active);
+      const logs=all('SELECT type,message,at FROM events WHERE slot=? ORDER BY id DESC LIMIT 30',s.id);
+      return toJSON(res,{slot:details,chat,logs,now:Date.now()});
+    }
     const link=path.match(/^\/api\/slots\/([a-f0-9]{24})\/youtube$/);
     if(link && method==='PATCH'){
       streams.setLink(link[1],owner,(await payload()).youtube);
@@ -230,7 +241,7 @@ export function createStudio(config, testIngest) {
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('X-Frame-Options','DENY');
     res.setHeader('Cross-Origin-Resource-Policy','same-origin');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'");
     if (config.secure) res.setHeader('Strict-Transport-Security','max-age=31536000');
     handle(req,res).catch(error=>{
       if (res.headersSent || res.destroyed) return res.destroy();

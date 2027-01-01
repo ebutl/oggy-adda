@@ -53,7 +53,7 @@ export function openStore(config) {
   for (const [table,fields] of Object.entries({
     videos:{owner:"TEXT NOT NULL DEFAULT 'admin'",fingerprint:"TEXT DEFAULT ''",original:'INTEGER DEFAULT 0',compat:"TEXT DEFAULT ''"},
     slots:{owner:"TEXT NOT NULL DEFAULT 'admin'",wasLive:'INTEGER DEFAULT 0',yt:"TEXT DEFAULT ''"},
-    events:{owner:"TEXT NOT NULL DEFAULT 'admin'"}
+    events:{owner:"TEXT NOT NULL DEFAULT 'admin'",slot:"TEXT NOT NULL DEFAULT ''"}
   })) {
     const columns=all('PRAGMA table_info('+table+')').map(c=>c.name);
     for (const [key,type] of Object.entries(fields)) if (!columns.includes(key))
@@ -100,8 +100,8 @@ export function openStore(config) {
   if(!all('PRAGMA table_info(members)').some(c=>c.name==='quota'))
     db.exec('ALTER TABLE members ADD COLUMN quota INTEGER NOT NULL DEFAULT 0');
   db.exec('COMMIT');
-  function event(type, name, message, owner='admin') {
-    run('INSERT INTO events(type,name,message,owner,at) VALUES(?,?,?,?,?)',type,name,message,owner,Date.now());
+  function event(type, name, message, owner='admin', slot='') {
+    run('INSERT INTO events(type,name,message,owner,at,slot) VALUES(?,?,?,?,?,?)',type,name,message,owner,Date.now(),slot);
     run('DELETE FROM events WHERE id <= (SELECT max(id) FROM events)-10000');
   }
   function meter(owner,fields) {
